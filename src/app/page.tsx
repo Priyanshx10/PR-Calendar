@@ -45,7 +45,7 @@ export default function Home() {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) setEvents(parsed as CalendarEvent[]);
+        if (Array.isArray(parsed)) setEvents(parsed.filter((item): item is CalendarEvent => Boolean(item && typeof item === "object" && typeof item.id === "string" && typeof item.title === "string" && typeof item.date === "string" && ["Planned", "In review", "Merged"].includes(item.status))));
       }
     } catch {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -55,7 +55,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (ready) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+    if (ready) {\n      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events)); } catch { /* Storage may be disabled or full. */ }\n    }
   }, [events, ready]);
 
   const days = useMemo(() => makeMonthDays(month), [month]);
@@ -77,7 +77,7 @@ export default function Home() {
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
     setEvents((current) => [...current, {
-      id: crypto.randomUUID(),
+      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       title: cleanTitle,
       repository: repository.trim(),
       date: selectedDate,
