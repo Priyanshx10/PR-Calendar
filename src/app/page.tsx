@@ -1,101 +1,172 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+
+type CalendarEvent = {
+  id: string;
+  title: string;
+  repository: string;
+  date: string;
+  status: "Planned" | "In review" | "Merged";
+};
+
+const STORAGE_KEY = "pr-calendar-events-v1";
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function dateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function makeMonthDays(month: Date) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first);
+  start.setDate(1 - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    return day;
+  });
+}
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+  const [month, setMonth] = useState(() => new Date());
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const [title, setTitle] = useState("");
+  const [repository, setRepository] = useState("");
+  const [status, setStatus] = useState<CalendarEvent["status"]>("Planned");
+  const [ready, setReady] = useState(false);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) setEvents(parsed as CalendarEvent[]);
+      }
+    } catch {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } finally {
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (ready) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+  }, [events, ready]);
+
+  const days = useMemo(() => makeMonthDays(month), [month]);
+  const eventsByDate = useMemo(() => {
+    return events.reduce<Record<string, CalendarEvent[]>>((grouped, event) => {
+      grouped[event.date] = [...(grouped[event.date] ?? []), event];
+      return grouped;
+    }, {});
+  }, [events]);
+  const selectedEvents = eventsByDate[selectedDate] ?? [];
+  const monthLabel = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+  function changeMonth(offset: number) {
+    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+  }
+
+  function addEvent(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return;
+    setEvents((current) => [...current, {
+      id: crypto.randomUUID(),
+      title: cleanTitle,
+      repository: repository.trim(),
+      date: selectedDate,
+      status,
+    }]);
+    setTitle("");
+    setRepository("");
+    setStatus("Planned");
+  }
+
+  function removeEvent(id: string) {
+    setEvents((current) => current.filter((event) => event.id !== id));
+  }
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <a className="brand" href="/" aria-label="PR Calendar home">
+          <span className="brand-mark">PR</span>
+          <span>PR Calendar</span>
+        </a>
+        <div className="workspace-label">WORKSPACE</div>
+        <a className="side-link active" href="#calendar"><span>▦</span> Calendar</a>
+        <a className="side-link" href="#agenda"><span>☷</span> Agenda</a>
+        <div className="sidebar-bottom">
+          <div className="avatar">PY</div>
+          <div><strong>Personal workspace</strong><small>Local demo</small></div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </aside>
+
+      <section className="main-panel">
+        <header className="topbar">
+          <div><p className="eyebrow">WORKSPACE / CALENDAR</p><h1>Engineering calendar</h1></div>
+          <div className="topbar-meta"><span className="status-dot" /> Local data saved in this browser</div>
+        </header>
+
+        <section className="content-grid" id="calendar">
+          <div className="calendar-panel">
+            <div className="calendar-heading">
+              <div><h2>{monthLabel}</h2><p>Plan reviews, releases, and engineering milestones.</p></div>
+              <div className="month-actions">
+                <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>‹</button>
+                <button type="button" onClick={() => { const now = new Date(); setMonth(now); setSelectedDate(dateKey(now)); }}>Today</button>
+                <button type="button" aria-label="Next month" onClick={() => changeMonth(1)}>›</button>
+              </div>
+            </div>
+            <div className="calendar-grid">
+              {WEEKDAYS.map((day) => <div className="weekday" key={day}>{day}</div>)}
+              {days.map((day) => {
+                const key = dateKey(day);
+                const inMonth = day.getMonth() === month.getMonth();
+                const isToday = key === dateKey(new Date());
+                const isSelected = key === selectedDate;
+                const count = eventsByDate[key]?.length ?? 0;
+                return <button type="button" key={key} onClick={() => setSelectedDate(key)}
+                  className={`day-cell ${inMonth ? "" : "muted"} ${isToday ? "today" : ""} ${isSelected ? "selected" : ""}`}>
+                  <span>{day.getDate()}</span>
+                  {count > 0 && <i className="event-indicator" aria-label={`${count} events`} />}
+                  {count > 0 && <small>{count} item{count > 1 ? "s" : ""}</small>}
+                </button>;
+              })}
+            </div>
+            <div className="legend"><span><i className="legend-dot planned" /> Planned</span><span><i className="legend-dot review" /> In review</span><span><i className="legend-dot merged" /> Merged</span></div>
+          </div>
+
+          <aside className="agenda-panel" id="agenda">
+            <div className="agenda-title"><div><p className="eyebrow">SELECTED DAY</p><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</h2></div><span className="count-pill">{selectedEvents.length}</span></div>
+            <form className="event-form" onSubmit={addEvent}>
+              <label htmlFor="event-title">Add an item</label>
+              <input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review authentication PR" maxLength={100} required />
+              <input value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="Repository (optional)" maxLength={80} aria-label="Repository" />
+              <select value={status} onChange={(event) => setStatus(event.target.value as CalendarEvent["status"])} aria-label="Status">
+                <option>Planned</option><option>In review</option><option>Merged</option>
+              </select>
+              <button className="primary-button" type="submit">＋ Add to calendar</button>
+            </form>
+            <div className="event-list">
+              <h3>Schedule</h3>
+              {!ready ? <p className="empty-state">Loading your calendar…</p> : selectedEvents.length === 0 ? <p className="empty-state">Nothing scheduled. Add a review or milestone above.</p> :
+                selectedEvents.map((event) => <article className="event-card" key={event.id}>
+                  <div className={`event-status ${event.status.toLowerCase().replace(" ", "-")}`} />
+                  <div className="event-copy"><strong>{event.title}</strong><small>{event.repository || "Personal task"} · {event.status}</small></div>
+                  <button type="button" className="remove-button" onClick={() => removeEvent(event.id)} aria-label={`Remove ${event.title}`}>×</button>
+                </article>)}
+            </div>
+          </aside>
+        </section>
+        <footer className="footer-note">PR Calendar · GitHub PR synchronization is not connected yet. This version stores events locally in this browser.</footer>
+      </section>
+    </main>
   );
 }
