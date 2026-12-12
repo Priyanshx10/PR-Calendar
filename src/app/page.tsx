@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 
 type CalendarEvent = {
   id: string;
@@ -56,7 +57,10 @@ export default function Home() {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) setEvents(parsed.filter(isCalendarEvent));
+        if (Array.isArray(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate browser-only persisted data after mount.
+          setEvents(parsed.filter(isCalendarEvent));
+        }
       }
     } catch {
       try {
@@ -65,6 +69,7 @@ export default function Home() {
         // Browser storage may be disabled.
       }
     } finally {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark browser storage hydration complete after mount.
       setReady(true);
     }
   }, []);
@@ -115,10 +120,10 @@ export default function Home() {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="/" aria-label="PR Calendar home">
+        <Link className="brand" href="/" aria-label="PR Calendar home">
           <span className="brand-mark">PR</span>
           <span>PR Calendar</span>
-        </a>
+        </Link>
         <div className="workspace-label">WORKSPACE</div>
         <a className="side-link active" href="#calendar"><span>▦</span> Calendar</a>
         <a className="side-link" href="#agenda"><span>☷</span> Agenda</a>
