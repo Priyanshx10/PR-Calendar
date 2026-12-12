@@ -1,12 +1,12 @@
 {
-  "name": "my-app",
-  "version": "0.1.0",
+  "name": "pr-calendar",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint ."
   },
   "dependencies": {
     "react": "^19.0.0",
