@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 
 type CalendarEvent = {
   id: string;
@@ -31,6 +32,16 @@ function makeMonthDays(month: Date) {
   });
 }
 
+function isCalendarEvent(value: unknown): value is CalendarEvent {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Partial<CalendarEvent>;
+  return typeof item.id === "string"
+    && typeof item.title === "string"
+    && typeof item.repository === "string"
+    && typeof item.date === "string"
+    && ["Planned", "In review", "Merged"].includes(item.status || "");
+}
+
 export default function Home() {
   const [month, setMonth] = useState(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -45,26 +56,33 @@ export default function Home() {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed)) setEvents(parsed.filter((item): item is CalendarEvent => Boolean(item && typeof item === "object" && typeof item.id === "string" && typeof item.title === "string" && typeof item.date === "string" && ["Planned", "In review", "Merged"].includes(item.status))));
+        if (Array.isArray(parsed)) setEvents(parsed.filter(isCalendarEvent));
       }
     } catch {
-      window.localStorage.removeItem(STORAGE_KEY);
+      try {
+        window.localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Browser storage may be disabled.
+      }
     } finally {
       setReady(true);
     }
   }, []);
 
   useEffect(() => {
-    if (ready) {\n      try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events)); } catch { /* Storage may be disabled or full. */ }\n    }
+    if (!ready) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+    } catch {
+      // Storage may be disabled or full; keep the current session usable.
+    }
   }, [events, ready]);
 
   const days = useMemo(() => makeMonthDays(month), [month]);
-  const eventsByDate = useMemo(() => {
-    return events.reduce<Record<string, CalendarEvent[]>>((grouped, event) => {
-      grouped[event.date] = [...(grouped[event.date] ?? []), event];
-      return grouped;
-    }, {});
-  }, [events]);
+  const eventsByDate = useMemo(() => events.reduce<Record<string, CalendarEvent[]>>((grouped, event) => {
+    grouped[event.date] = [...(grouped[event.date] ?? []), event];
+    return grouped;
+  }, {}), [events]);
   const selectedEvents = eventsByDate[selectedDate] ?? [];
   const monthLabel = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
@@ -72,12 +90,14 @@ export default function Home() {
     setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
   }
 
-  function addEvent(event: React.FormEvent<HTMLFormElement>) {
+  function addEvent(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
     setEvents((current) => [...current, {
-      id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       title: cleanTitle,
       repository: repository.trim(),
       date: selectedDate,
@@ -132,19 +152,27 @@ export default function Home() {
                 const isToday = key === dateKey(new Date());
                 const isSelected = key === selectedDate;
                 const count = eventsByDate[key]?.length ?? 0;
-                return <button type="button" key={key} onClick={() => setSelectedDate(key)}
-                  className={`day-cell ${inMonth ? "" : "muted"} ${isToday ? "today" : ""} ${isSelected ? "selected" : ""}`}>
-                  <span>{day.getDate()}</span>
-                  {count > 0 && <i className="event-indicator" aria-label={`${count} events`} />}
-                  {count > 0 && <small>{count} item{count > 1 ? "s" : ""}</small>}
-                </button>;
+                return (
+                  <button type="button" key={key} onClick={() => setSelectedDate(key)}
+                    className={`day-cell ${inMonth ? "" : "muted"} ${isToday ? "today" : ""} ${isSelected ? "selected" : ""}`}>
+                    <span>{day.getDate()}</span>
+                    {count > 0 && <i className="event-indicator" aria-label={`${count} events`} />}
+                    {count > 0 && <small>{count} item{count > 1 ? "s" : ""}</small>}
+                  </button>
+                );
               })}
             </div>
             <div className="legend"><span><i className="legend-dot planned" /> Planned</span><span><i className="legend-dot review" /> In review</span><span><i className="legend-dot merged" /> Merged</span></div>
           </div>
 
           <aside className="agenda-panel" id="agenda">
-            <div className="agenda-title"><div><p className="eyebrow">SELECTED DAY</p><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</h2></div><span className="count-pill">{selectedEvents.length}</span></div>
+            <div className="agenda-title">
+              <div>
+                <p className="eyebrow">SELECTED DAY</p>
+                <h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</h2>
+              </div>
+              <span className="count-pill">{selectedEvents.length}</span>
+            </div>
             <form className="event-form" onSubmit={addEvent}>
               <label htmlFor="event-title">Add an item</label>
               <input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review authentication PR" maxLength={100} required />
@@ -157,11 +185,13 @@ export default function Home() {
             <div className="event-list">
               <h3>Schedule</h3>
               {!ready ? <p className="empty-state">Loading your calendar…</p> : selectedEvents.length === 0 ? <p className="empty-state">Nothing scheduled. Add a review or milestone above.</p> :
-                selectedEvents.map((event) => <article className="event-card" key={event.id}>
-                  <div className={`event-status ${event.status.toLowerCase().replace(" ", "-")}`} />
-                  <div className="event-copy"><strong>{event.title}</strong><small>{event.repository || "Personal task"} · {event.status}</small></div>
-                  <button type="button" className="remove-button" onClick={() => removeEvent(event.id)} aria-label={`Remove ${event.title}`}>×</button>
-                </article>)}
+                selectedEvents.map((item) => (
+                  <article className="event-card" key={item.id}>
+                    <div className={`event-status ${item.status.toLowerCase().replace(" ", "-")}`} />
+                    <div className="event-copy"><strong>{item.title}</strong><small>{item.repository || "Personal task"} · {item.status}</small></div>
+                    <button type="button" className="remove-button" onClick={() => removeEvent(item.id)} aria-label={`Remove ${item.title}`}>×</button>
+                  </article>
+                ))}
             </div>
           </aside>
         </section>
