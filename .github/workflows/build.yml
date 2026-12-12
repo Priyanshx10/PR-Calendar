@@ -17,8 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm install --global npm@10.9.9
       - run: npm install --package-lock-only --ignore-scripts
+      - run: npm audit fix --package-lock-only --ignore-scripts
       - run: npm ci
-      - run: npm audit --audit-level=high
+      - run: npm audit --audit-level=low
       - run: npm run lint
       - run: npm run build
