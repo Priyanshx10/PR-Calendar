@@ -61,10 +61,12 @@ export default function Home() {
   useEffect(() => {
     if (authStatus === "loading") return;
     // Never carry one account's in-memory events into another account's session.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset data when the authenticated identity changes.\n    setEvents([]);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Wait until the selected account storage is loaded.\n    setReady(false);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Invalidate the previous account storage key.\n    setLoadedKey(null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset data when the authenticated identity changes.
+    setEvents([]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Wait until the selected account storage is loaded.
+    setReady(false);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Invalidate the previous account storage key.
+    setLoadedKey(null);
     if (!storageKey) return;
 
     try {
@@ -72,7 +74,8 @@ export default function Home() {
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate this account’s browser-local events.\n          setEvents(parsed.filter(isCalendarEvent));
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate this account’s browser-local events.
+          setEvents(parsed.filter(isCalendarEvent));
         }
       }
     } catch {
@@ -82,8 +85,10 @@ export default function Home() {
         // Browser storage may be disabled.
       }
     } finally {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark this account’s storage as hydrated.\n      setLoadedKey(storageKey);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Finish account-specific browser storage hydration.\n      setReady(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark this account’s storage as hydrated.
+      setLoadedKey(storageKey);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Finish account-specific browser storage hydration.
+      setReady(true);
     }
   }, [authStatus, storageKey]);
 
@@ -191,7 +196,8 @@ export default function Home() {
               </div>
               <span className="count-pill">{selectedEvents.length}</span>
             </div>
-            {!session?.user && <div className="sign-in-note">Sign in with Google to create a private calendar for your account. Your events stay in this browser for now.</div>}\n            {!session?.user && <div className="sign-in-note">Sign in with Google to create a calendar tied to your account. Events are kept separately for each account on this browser.</div>}
+            {!session?.user && <div className="sign-in-note">Sign in with Google to create a private calendar for your account. Your events stay in this browser for now.</div>}
+            {!session?.user && <div className="sign-in-note">Sign in with Google to create a calendar tied to your account. Events are kept separately for each account on this browser.</div>}
             <form className="event-form" onSubmit={addEvent}>
               <label htmlFor="event-title">Add an item</label>
               <input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review authentication PR" maxLength={100} required />
