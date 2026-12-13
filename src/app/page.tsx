@@ -67,7 +67,11 @@ export default function Home() {
     setReady(false);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Invalidate the previous account storage key.
     setLoadedKey(null);
-    if (!storageKey) return;
+    if (!storageKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Unauthenticated visitors have no account storage to hydrate.
+      setReady(true);
+      return;
+    }
 
     try {
       const saved = window.localStorage.getItem(storageKey);
