@@ -56,13 +56,22 @@ export default function Home() {
   const [status, setStatus] = useState<CalendarEvent["status"]>("Planned");
   const [ready, setReady] = useState(false);
 
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+
   useEffect(() => {
+    if (authStatus === "loading") return;
+    // Never carry one account's in-memory events into another account's session.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEvents([]);
+    setReady(false);
+    setLoadedKey(null);
+    if (!storageKey) return;
+
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
+      const saved = window.localStorage.getItem(storageKey);
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate browser-only persisted data after mount.
           setEvents(parsed.filter(isCalendarEvent));
         }
       }
@@ -73,19 +82,19 @@ export default function Home() {
         // Browser storage may be disabled.
       }
     } finally {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark browser storage hydration complete after mount.
+      setLoadedKey(storageKey);
       setReady(true);
     }
-  }, []);
+  }, [authStatus, storageKey]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !storageKey || loadedKey !== storageKey) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+      window.localStorage.setItem(storageKey, JSON.stringify(events));
     } catch {
       // Storage may be disabled or full; keep the current session usable.
     }
-  }, [events, ready, storageKey, userKey]);
+  }, [events, ready, storageKey, loadedKey]);
 
   const days = useMemo(() => makeMonthDays(month), [month]);
   const eventsByDate = useMemo(() => events.reduce<Record<string, CalendarEvent[]>>((grouped, event) => {
@@ -132,8 +141,8 @@ export default function Home() {
         <a className="side-link active" href="#calendar"><span>▦</span> Calendar</a>
         <a className="side-link" href="#agenda"><span>☷</span> Agenda</a>
         <div className="sidebar-bottom">
-          <div className="avatar">PY</div>
-          <div><strong>Personal workspace</strong><small>Local demo</small></div>
+          <div className="avatar">{session?.user?.name?.slice(0, 1) || "P"}</div>
+          <div><strong>{session?.user?.name || "Personal workspace"}</strong><small>{session?.user?.email || "Sign in to personalize your calendar"}</small></div>
         </div>
       </aside>
 
@@ -182,7 +191,8 @@ export default function Home() {
               </div>
               <span className="count-pill">{selectedEvents.length}</span>
             </div>
-            {!session?.user && <div className="sign-in-note">Sign in with Google to create a private calendar for your account. Your events stay in this browser for now.</div>}\n            <form className="event-form" onSubmit={addEvent}>
+            {!session?.user && <div className="sign-in-note">Sign in with Google to create a private calendar for your account. Your events stay in this browser for now.</div>}\n            {!session?.user && <div className="sign-in-note">Sign in with Google to create a calendar tied to your account. Events are kept separately for each account on this browser.</div>}
+            <form className="event-form" onSubmit={addEvent}>
               <label htmlFor="event-title">Add an item</label>
               <input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review authentication PR" maxLength={100} required />
               <input value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="Repository (optional)" maxLength={80} aria-label="Repository" />
