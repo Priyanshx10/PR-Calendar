@@ -62,9 +62,9 @@ export default function Home() {
     if (authStatus === "loading") return;
     // Never carry one account's in-memory events into another account's session.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEvents([]);
-    setReady(false);
-    setLoadedKey(null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset data when the authenticated identity changes.\n    setEvents([]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Wait until the selected account storage is loaded.\n    setReady(false);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Invalidate the previous account storage key.\n    setLoadedKey(null);
     if (!storageKey) return;
 
     try {
@@ -72,7 +72,7 @@ export default function Home() {
       if (saved) {
         const parsed: unknown = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setEvents(parsed.filter(isCalendarEvent));
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- Hydrate this account’s browser-local events.\n          setEvents(parsed.filter(isCalendarEvent));
         }
       }
     } catch {
@@ -82,8 +82,8 @@ export default function Home() {
         // Browser storage may be disabled.
       }
     } finally {
-      setLoadedKey(storageKey);
-      setReady(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Mark this account’s storage as hydrated.\n      setLoadedKey(storageKey);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Finish account-specific browser storage hydration.\n      setReady(true);
     }
   }, [authStatus, storageKey]);
 
