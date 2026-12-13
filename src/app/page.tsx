@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import { signIn, signOut, useSession } from "next-auth/react";
 
 type CalendarEvent = {
   id: string;
@@ -44,6 +45,9 @@ function isCalendarEvent(value: unknown): value is CalendarEvent {
 }
 
 export default function Home() {
+  const { data: session, status: authStatus } = useSession();
+  const userKey = session?.user?.id ? encodeURIComponent(session.user.id) : null;
+  const storageKey = userKey ? `${STORAGE_KEY}:${userKey}` : null;
   const [month, setMonth] = useState(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
@@ -64,7 +68,7 @@ export default function Home() {
       }
     } catch {
       try {
-        window.localStorage.removeItem(STORAGE_KEY);
+        window.localStorage.removeItem(storageKey);
       } catch {
         // Browser storage may be disabled.
       }
@@ -81,7 +85,7 @@ export default function Home() {
     } catch {
       // Storage may be disabled or full; keep the current session usable.
     }
-  }, [events, ready]);
+  }, [events, ready, storageKey, userKey]);
 
   const days = useMemo(() => makeMonthDays(month), [month]);
   const eventsByDate = useMemo(() => events.reduce<Record<string, CalendarEvent[]>>((grouped, event) => {
@@ -136,7 +140,7 @@ export default function Home() {
       <section className="main-panel">
         <header className="topbar">
           <div><p className="eyebrow">WORKSPACE / CALENDAR</p><h1>Engineering calendar</h1></div>
-          <div className="topbar-meta"><span className="status-dot" /> Local data saved in this browser</div>
+          <div className="topbar-actions">{session?.user ? <><span className="signed-in-label"><span className="status-dot" /> {session.user.email}</span><button className="auth-button secondary" type="button" onClick={() => signOut()}>Sign out</button></> : <button className="auth-button" type="button" onClick={() => signIn("google")}>Continue with Google</button>}</div>
         </header>
 
         <section className="content-grid" id="calendar">
@@ -178,14 +182,14 @@ export default function Home() {
               </div>
               <span className="count-pill">{selectedEvents.length}</span>
             </div>
-            <form className="event-form" onSubmit={addEvent}>
+            {!session?.user && <div className="sign-in-note">Sign in with Google to create a private calendar for your account. Your events stay in this browser for now.</div>}\n            <form className="event-form" onSubmit={addEvent}>
               <label htmlFor="event-title">Add an item</label>
               <input id="event-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Review authentication PR" maxLength={100} required />
               <input value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="Repository (optional)" maxLength={80} aria-label="Repository" />
               <select value={status} onChange={(event) => setStatus(event.target.value as CalendarEvent["status"])} aria-label="Status">
                 <option>Planned</option><option>In review</option><option>Merged</option>
               </select>
-              <button className="primary-button" type="submit">＋ Add to calendar</button>
+              <button className="primary-button" type="submit" disabled={!session?.user}>＋ Add to calendar</button>
             </form>
             <div className="event-list">
               <h3>Schedule</h3>
@@ -200,7 +204,7 @@ export default function Home() {
             </div>
           </aside>
         </section>
-        <footer className="footer-note">PR Calendar · GitHub PR synchronization is not connected yet. This version stores events locally in this browser.</footer>
+        <footer className="footer-note">PR Calendar · Google sign-in enabled. Calendar events are stored per signed-in account in this browser; cloud sync and GitHub PR sync are not connected yet.</footer>
       </section>
     </main>
   );
