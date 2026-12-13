@@ -85,3 +85,12 @@ button { cursor: pointer; }
   .day-cell small { display: none; }
   .footer-note { padding: 0 14px 20px; line-height: 1.5; }
 }
+
+.topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+.signed-in-label { display: inline-flex; align-items: center; gap: 8px; color: #667386; font-size: 12px; }
+.auth-button { border: 0; border-radius: 9px; padding: 11px 16px; color: #fff; background: #263f75; font-size: 12px; font-weight: 750; transition: transform .15s ease, background .15s ease; }
+.auth-button:hover { background: #1c315f; transform: translateY(-1px); }
+.auth-button.secondary { color: #344155; background: #eef2f8; border: 1px solid #dfe5ed; }
+.sign-in-note { margin: 16px 0 0; padding: 12px; border: 1px solid #dce5f4; border-radius: 9px; color: #52627a; background: #f4f7fc; font-size: 11px; line-height: 1.6; }
+.primary-button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 700px) { .topbar-actions { width: 100%; justify-content: space-between; } .signed-in-label { max-width: 65%; overflow-wrap: anywhere; } }
