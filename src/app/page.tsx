@@ -113,7 +113,7 @@ export default function Home() {
   const { data: session, status: authStatus } = useSession();
   const userKey = session?.user?.id ? encodeURIComponent(session.user.id) : null;
   const storageKey = userKey ? `${STORAGE_KEY}:${userKey}` : null;
-  const [month, setMonth] = useState(() => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01`);
+  const [month, setMonth] = useState(() => `${dateKey(new Date(), "America/New_York").slice(0, 7)}-01`);
   const [systemTimeZone, setSystemTimeZone] = useState("Asia/Kolkata");
   const [workTimeZone, setWorkTimeZone] = useState("America/New_York");
   const [clockNow, setClockNow] = useState(() => new Date());
@@ -133,12 +133,11 @@ export default function Home() {
       const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (detected) setSystemTimeZone(detected);
       const savedZone = window.localStorage.getItem("pr-calendar-work-timezone");
-      if (savedZone && TIME_ZONES.some((zone) => zone.value === savedZone)) {
-        setWorkTimeZone(savedZone);
-        setSelectedDate(dateKey(new Date(), savedZone));
-        const today = dateKey(new Date(), savedZone);
-        setMonth(`${today.slice(0, 7)}-01`);
-      }
+      const initialWorkZone = savedZone && TIME_ZONES.some((zone) => zone.value === savedZone) ? savedZone : "America/New_York";
+      setWorkTimeZone(initialWorkZone);
+      const today = dateKey(new Date(), initialWorkZone);
+      setSelectedDate(today);
+      setMonth(`${today.slice(0, 7)}-01`);
     } catch { /* Browser timezone detection may be unavailable. */ }
     const timer = window.setInterval(() => setClockNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
