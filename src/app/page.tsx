@@ -113,6 +113,7 @@ export default function Home() {
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
 
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     try {
       const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -127,6 +128,7 @@ export default function Home() {
     const timer = window.setInterval(() => setClockNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (authStatus === "loading") return;
