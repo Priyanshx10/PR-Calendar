@@ -106,7 +106,7 @@ export default function Home() {
               ...legacy,
               startTime: typeof legacy.startTime === "string" ? legacy.startTime : "09:00",
               durationMinutes: typeof legacy.durationMinutes === "number" ? legacy.durationMinutes : 60,
-              status: legacy.status === "Merged" ? "Completed" : legacy.status,
+              status: String(legacy.status) === "Merged" ? "Completed" : legacy.status,
             };
           }).filter(isCalendarEvent);
           // eslint-disable-next-line react-hooks/set-state-in-effect
