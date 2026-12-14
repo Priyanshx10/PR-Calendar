@@ -94,21 +94,6 @@ function isCalendarEvent(value: unknown): value is CalendarEvent {
     && [ "Planned", "In review", "Confirmed", "Completed" ].includes(item.status || "");
 }
 
-function formatTime(value: string) {
-  const [hour, minute] = value.split(":").map(Number);
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-function getEndTime(startTime: string, duration: number) {
-  const [hour, minute] = startTime.split(":").map(Number);
-  const end = new Date(2000, 0, 1, hour, minute + duration);
-  return end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-}
-
-function getInitials(name?: string | null) {
-  return name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U";
-}
-
 export default function Home() {
   const { data: session, status: authStatus } = useSession();
   const userKey = session?.user?.id ? encodeURIComponent(session.user.id) : null;
