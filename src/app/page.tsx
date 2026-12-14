@@ -18,25 +18,70 @@ type CalendarEvent = {
 
 const STORAGE_KEY = "pr-calendar-events-v1";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const HOURS = Array.from({ length: 13 }, (_, index) => index + 8);
+const HOURS = Array.from({ length: 25 }, (_, index) => index * 30).filter((minutes) => minutes <= 20 * 60);
+const TIME_ZONES = [
+  { value: "America/New_York", label: "US Eastern" },
+  { value: "America/Chicago", label: "US Central" },
+  { value: "America/Denver", label: "US Mountain" },
+  { value: "America/Phoenix", label: "Arizona" },
+  { value: "America/Los_Angeles", label: "US Pacific" },
+  { value: "America/Anchorage", label: "Alaska" },
+  { value: "Pacific/Honolulu", label: "Hawaii" },
+];
 const DURATIONS = [30, 60, 90, 120, 180];
 
-function dateKey(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function dateKey(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function makeMonthDays(month: Date) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+function dateFromKey(key: string) {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
+function makeMonthDays(monthKey: string) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1, 1, 12));
   const start = new Date(first);
-  start.setDate(1 - first.getDay());
+  start.setUTCDate(1 - first.getUTCDay());
   return Array.from({ length: 42 }, (_, index) => {
     const day = new Date(start);
-    day.setDate(start.getDate() + index);
+    day.setUTCDate(start.getUTCDate() + index);
     return day;
   });
+}
+
+function shiftMonth(monthKey: string, offset: number) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + offset, 1, 12));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`;
+}
+
+function formatZoneTime(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone, hour: "numeric", minute: "2-digit", hour12: true,
+  }).format(date);
+}
+
+function formatTime(value: string) {
+  const [hour, minute] = value.split(":").map(Number);
+  return new Date(Date.UTC(2000, 0, 1, hour, minute)).toLocaleTimeString("en-US", {
+    timeZone: "UTC", hour: "numeric", minute: "2-digit",
+  });
+}
+
+function getEndTime(startTime: string, duration: number) {
+  const [hour, minute] = startTime.split(":").map(Number);
+  const end = new Date(Date.UTC(2000, 0, 1, hour, minute + duration));
+  return end.toLocaleTimeString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+}
+
+function getInitials(name?: string | null) {
+  return name?.trim().split(/\\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U";
 }
 
 function isCalendarEvent(value: unknown): value is CalendarEvent {
@@ -68,9 +113,12 @@ export default function Home() {
   const { data: session, status: authStatus } = useSession();
   const userKey = session?.user?.id ? encodeURIComponent(session.user.id) : null;
   const storageKey = userKey ? `${STORAGE_KEY}:${userKey}` : null;
-  const [month, setMonth] = useState(() => new Date());
+  const [month, setMonth] = useState(() => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01`);
+  const [systemTimeZone, setSystemTimeZone] = useState("Asia/Kolkata");
+  const [workTimeZone, setWorkTimeZone] = useState("America/New_York");
+  const [clockNow, setClockNow] = useState(() => new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date(), "America/New_York"));
   const [title, setTitle] = useState("");
   const [repository, setRepository] = useState("");
   const [startTime, setStartTime] = useState("09:00");
@@ -79,6 +127,22 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
+
+  useEffect(() => {
+    try {
+      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (detected) setSystemTimeZone(detected);
+      const savedZone = window.localStorage.getItem("pr-calendar-work-timezone");
+      if (savedZone && TIME_ZONES.some((zone) => zone.value === savedZone)) {
+        setWorkTimeZone(savedZone);
+        setSelectedDate(dateKey(new Date(), savedZone));
+        const today = dateKey(new Date(), savedZone);
+        setMonth(`${today.slice(0, 7)}-01`);
+      }
+    } catch { /* Browser timezone detection may be unavailable. */ }
+    const timer = window.setInterval(() => setClockNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (authStatus === "loading") return;
@@ -135,9 +199,13 @@ export default function Home() {
     return grouped;
   }, {}), [events]);
   const selectedEvents = [...(eventsByDate[selectedDate] ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime));
-  const monthEvents = events.filter((event) => event.date.startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`));
-  const monthLabel = month.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const today = dateKey(new Date());
+  const monthEvents = events.filter((event) => event.date.startsWith(month.slice(0, 7)));
+  const monthLabel = dateFromKey(month).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+  const today = dateKey(clockNow, workTimeZone);
+  const systemClockLabel = formatZoneTime(clockNow, systemTimeZone);
+  const workClockLabel = formatZoneTime(clockNow, workTimeZone);
+  const systemZoneShort = new Intl.DateTimeFormat("en-US", { timeZone: systemTimeZone, timeZoneName: "short" }).formatToParts(clockNow).find((part) => part.type === "timeZoneName")?.value ?? systemTimeZone;
+  const workZoneShort = new Intl.DateTimeFormat("en-US", { timeZone: workTimeZone, timeZoneName: "short" }).formatToParts(clockNow).find((part) => part.type === "timeZoneName")?.value ?? workTimeZone;
   const totalMinutes = selectedEvents.reduce((sum, event) => sum + event.durationMinutes, 0);
   const overlap = selectedEvents.some((event, index) => {
     const start = event.startTime.split(":").reduce((h, m) => h * 60 + Number(m), 0);
@@ -149,7 +217,16 @@ export default function Home() {
   });
 
   function changeMonth(offset: number) {
-    setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+    setMonth((current) => shiftMonth(current, offset));
+  }
+
+  function changeWorkTimeZone(nextZone: string) {
+    setWorkTimeZone(nextZone);
+    try { window.localStorage.setItem("pr-calendar-work-timezone", nextZone); } catch { /* Preference is optional. */ }
+    const nextToday = dateKey(new Date(), nextZone);
+    setSelectedDate(nextToday);
+    setMonth(`${nextToday.slice(0, 7)}-01`);
+    setFormError("");
   }
 
   function addEvent(event: FormEvent<HTMLFormElement>) {
@@ -211,7 +288,8 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="topbar">
-          <div className="page-heading"><p className="eyebrow">YOUR WORKSPACE <span>/</span> PLANNING</p><h1>Calendar <span className="live-indicator">LIVE</span></h1><p className="page-subtitle">A little more structure. A lot more focus.</p></div>
+          <div className="page-heading"><p className="eyebrow">YOUR WORKSPACE <span>/</span> PLANNING</p><h1>Calendar <span className="live-indicator">LIVE</span></h1><p className="page-subtitle">A little more structure. A lot more focus.</p>
+            <div className="clock-strip"><span><i className="clock-dot local" /> Your device · <strong>{systemClockLabel}</strong> <small>{systemZoneShort}</small></span><span><i className="clock-dot work" /> Work time · <strong>{workClockLabel}</strong> <small>{workZoneShort}</small></span></div></div>
           <div className="topbar-actions">
             {session?.user ? <><span className="signed-in-label"><span className="status-dot" /> Signed in as {session.user.name || session.user.email}</span><button className="auth-button secondary" type="button" onClick={() => signOut()}>Sign out</button></> : <button className="auth-button" type="button" onClick={() => signIn("google")}><span className="google-g">G</span> Continue with Google</button>}
           </div>
@@ -219,8 +297,8 @@ export default function Home() {
 
         <section className="dashboard-content">
           <div className="welcome-row">
-            <div><p className="eyebrow">YOUR SCHEDULE</p><h2>Make every hour count.</h2><p>Plan focused sessions and keep your engineering work moving.</p></div>
-            <button className="today-button" type="button" onClick={() => { const now = new Date(); setMonth(now); setSelectedDate(dateKey(now)); }}>↗ Jump to today</button>
+            <div><p className="eyebrow">YOUR SCHEDULE</p><h2>Make every hour count.</h2><p>Calendar dates and booking slots follow your selected US work timezone.</p></div>
+            <button className="today-button" type="button" onClick={() => { const now = new Date(); const todayKey = dateKey(now, workTimeZone); setMonth(`${todayKey.slice(0, 7)}-01`); setSelectedDate(todayKey); }}>↗ Jump to today</button>
           </div>
 
           <div className="stats-row">
@@ -232,19 +310,19 @@ export default function Home() {
           <section className="content-grid" id="calendar">
             <div className="calendar-panel">
               <div className="calendar-heading">
-                <div><p className="eyebrow">MONTH VIEW</p><h2>{monthLabel}</h2><p>Choose a day to see its hourly plan.</p></div>
-                <div className="month-actions"><button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>‹</button><button type="button" onClick={() => { const now = new Date(); setMonth(now); setSelectedDate(dateKey(now)); }}>Today</button><button type="button" aria-label="Next month" onClick={() => changeMonth(1)}>›</button></div>
+                <div><p className="eyebrow">MONTH VIEW · {workZoneShort}</p><h2>{monthLabel}</h2><p>Choose a day to see its hourly plan.</p></div>
+                <div className="month-actions"><button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)}>‹</button><button type="button" onClick={() => { const now = new Date(); const todayKey = dateKey(now, workTimeZone); setMonth(`${todayKey.slice(0, 7)}-01`); setSelectedDate(todayKey); }}>Today</button><button type="button" aria-label="Next month" onClick={() => changeMonth(1)}>›</button></div>
               </div>
               <div className="calendar-grid">
                 {WEEKDAYS.map((day) => <div className="weekday" key={day}>{day}</div>)}
                 {days.map((day) => {
-                  const key = dateKey(day);
-                  const inMonth = day.getMonth() === month.getMonth();
+                  const key = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, "0")}-${String(day.getUTCDate()).padStart(2, "0")}`;
+                  const inMonth = key.slice(0, 7) === month.slice(0, 7);
                   const isToday = key === today;
                   const isSelected = key === selectedDate;
                   const count = eventsByDate[key]?.length ?? 0;
                   return <button type="button" key={key} onClick={() => setSelectedDate(key)} className={`day-cell ${inMonth ? "" : "muted"} ${isToday ? "today" : ""} ${isSelected ? "selected" : ""}`}>
-                    <span className="day-number">{day.getDate()}</span>
+                    <span className="day-number">{day.getUTCDate()}</span>
                     {count > 0 && <span className="day-events">{Array.from({ length: Math.min(count, 3) }, (_, index) => <i key={index} />)}<small>{count} {count === 1 ? "booking" : "bookings"}</small></span>}
                   </button>;
                 })}
@@ -253,16 +331,17 @@ export default function Home() {
             </div>
 
             <aside className="agenda-panel" id="agenda">
-              <div className="agenda-title"><div><p className="eyebrow">DAY PLAN</p><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h2><p>{selectedEvents.length} {selectedEvents.length === 1 ? "booking" : "bookings"} · {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m reserved</p></div><span className="count-pill">{selectedEvents.length}</span></div>
+              <div className="agenda-title"><div><p className="eyebrow">DAY PLAN · {workZoneShort}</p><h2>{dateFromKey(selectedDate).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric" })}</h2><p>{selectedEvents.length} {selectedEvents.length === 1 ? "booking" : "bookings"} · {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m reserved</p></div><span className="count-pill">{selectedEvents.length}</span></div>
               {!session?.user && <div className="sign-in-note"><strong>Your calendar, your space.</strong><span>Sign in with Google to create and manage your personal hourly schedule.</span><button type="button" onClick={() => signIn("google")}>Sign in with Google →</button></div>}
               <form className="event-form" onSubmit={addEvent}>
+                <div className="timezone-setting"><label htmlFor="work-timezone">Work timezone</label><select id="work-timezone" value={workTimeZone} onChange={(event) => changeWorkTimeZone(event.target.value)}>{TIME_ZONES.map((zone) => <option key={zone.value} value={zone.value}>{zone.label} · {zone.value}</option>)}</select><small>Bookings use this timezone, including US daylight-saving changes.</small></div>
                 <div className="form-heading"><div><span className="form-plus">＋</span><div><strong>New booking</strong><small>Reserve a focused time slot</small></div></div><span className="required-label">* Required</span></div>
                 <label htmlFor="event-title">What are you planning?</label>
                 <input id="event-title" value={title} onChange={(event) => { setTitle(event.target.value); setFormError(""); }} placeholder="e.g. PR review with the team" maxLength={100} required />
                 <label htmlFor="repository">Project or repository <span>(optional)</span></label>
                 <input id="repository" value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="e.g. frontend / payments-api" maxLength={80} />
                 <div className="time-fields">
-                  <div><label htmlFor="start-time">Start time</label><select id="start-time" value={startTime} onChange={(event) => { setStartTime(event.target.value); setFormError(""); }}>{HOURS.map((hour) => <option key={hour} value={`${String(hour).padStart(2, "0")}:00`}>{formatTime(`${String(hour).padStart(2, "0")}:00`)}</option>)}</select></div>
+                  <div><label htmlFor="start-time">Start time</label><select id="start-time" value={startTime} onChange={(event) => { setStartTime(event.target.value); setFormError(""); }}>{HOURS.map((minutes) => { const hour = Math.floor(minutes / 60); const minute = minutes % 60; const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`; return <option key={value} value={value}>{formatTime(value)}</option>; })}</select></div>
                   <div><label htmlFor="duration">Duration</label><select id="duration" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>{DURATIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes < 60 ? `${minutes} min` : `${minutes / 60} hr${minutes > 60 ? "s" : ""}`}</option>)}</select></div>
                 </div>
                 <label htmlFor="booking-status">Status</label>
@@ -271,7 +350,7 @@ export default function Home() {
                 <button className="primary-button" type="submit" disabled={!session?.user || !title.trim()}>＋ Add booking</button>
               </form>
               <div className="schedule-list">
-                <div className="schedule-list-heading"><h3>Hourly agenda</h3><span>8:00 AM – 8:00 PM</span></div>
+                <div className="schedule-list-heading"><h3>Hourly agenda</h3><span>8:00 AM – 8:00 PM · {workZoneShort}</span></div>
                 {!ready ? <p className="empty-state">Loading your calendar…</p> : selectedEvents.length === 0 ? <div className="empty-agenda"><span>◷</span><strong>Your day is wide open.</strong><p>Add a booking to give your next session a place.</p></div> :
                   <div className="timeline">
                     {selectedEvents.map((item) => <article className={`timeline-item ${item.status.toLowerCase().replace(" ", "-")}`} key={item.id}>
@@ -282,7 +361,7 @@ export default function Home() {
               </div>
             </aside>
           </section>
-          <footer className="footer-note">PR Calendar <span>·</span> Google sign-in enabled <span>·</span> Bookings are stored per account in this browser. Cloud sync and GitHub PR sync are not connected yet.</footer>
+          <footer className="footer-note">PR Calendar <span>·</span> Google sign-in enabled <span>·</span> Times follow {workTimeZone}; device clock detected as {systemTimeZone}. Bookings are stored per account in this browser. Cloud sync and GitHub PR sync are not connected yet.</footer>
         </section>
       </section>
     </main>
